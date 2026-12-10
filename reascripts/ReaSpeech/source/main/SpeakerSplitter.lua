@@ -13,11 +13,50 @@
 ]]--
 
 SpeakerSplitter = {
+  -- Diarized spans shorter than this (source seconds) are treated as noise
+  -- and dropped before turns are worked out, so a stray blip can't cut
+  -- another speaker's turn short.
+  MIN_SPAN_LENGTH = 0.25,
   -- Regions shorter than this (seconds) are dropped.
   MIN_REGION_LENGTH = 0.05,
   -- Fade applied where a copy is cut mid-item, to avoid clicks.
   CUT_FADE_LENGTH = 0.01,
 }
+
+-- Turn diarized spans into speaker turns: drop spans that are too short,
+-- then let each span run on until a different speaker starts, so pauses
+-- within and between turns stay with the speaker who was talking. The last
+-- span runs on to the end (it is clipped to the item later). Spans that
+-- already overlap the next speaker are left as they are.
+function SpeakerSplitter.fill_gaps(spans)
+  local kept = {}
+  for _, span in ipairs(spans) do
+    local speaker = tonumber(span.speaker)
+    local start, stop = tonumber(span.start), tonumber(span['end'])
+    if speaker and start and stop
+        and stop - start >= SpeakerSplitter.MIN_SPAN_LENGTH then
+      table.insert(kept, { start = start, ['end'] = stop, speaker = speaker })
+    end
+  end
+
+  table.sort(kept, function(a, b)
+    if a.start == b.start then return a.speaker < b.speaker end
+    return a.start < b.start
+  end)
+
+  for i, span in ipairs(kept) do
+    local next_start = math.huge
+    for j = i + 1, #kept do
+      if kept[j].speaker ~= span.speaker and kept[j].start >= span.start then
+        next_start = kept[j].start
+        break
+      end
+    end
+    span['end'] = math.max(span['end'], next_start)
+  end
+
+  return kept
+end
 
 -- Map speaker spans, in source time, onto an item's timeline.
 --
@@ -34,7 +73,7 @@ function SpeakerSplitter.timeline_regions(spans, info)
   local item_end = info.position + info.length
 
   local by_speaker = {}
-  for _, span in ipairs(spans) do
+  for _, span in ipairs(SpeakerSplitter.fill_gaps(spans)) do
     local speaker = tonumber(span.speaker)
     local span_start, span_end = tonumber(span.start), tonumber(span['end'])
     if speaker and span_start and span_end then

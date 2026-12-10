@@ -70,12 +70,14 @@ function TestSpeakerSplitter:testPlayrate()
   -- At 2x, 4s of source plays in 2s of timeline
   local regions = SpeakerSplitter.timeline_regions({
     span(1, 3, 0),
+    span(3, 5, 1),
   }, info(0, 2, 1, 2))
 
   assert_regions(regions[0], { { 0, 1 } })
+  assert_regions(regions[1], { { 1, 2 } })
 end
 
-function TestSpeakerSplitter:testMergesOverlappingAndTouching()
+function TestSpeakerSplitter:testSingleSpeakerRunsToItemEnd()
   local regions = SpeakerSplitter.timeline_regions({
     span(0, 2, 0),
     span(1, 3, 0),
@@ -83,7 +85,32 @@ function TestSpeakerSplitter:testMergesOverlappingAndTouching()
     span(6, 7, 0),
   }, info(0, 10))
 
-  assert_regions(regions[0], { { 0, 4 }, { 6, 7 } })
+  assert_regions(regions[0], { { 0, 10 } })
+end
+
+function TestSpeakerSplitter:testRunsOnUntilNextSpeaker()
+  local regions = SpeakerSplitter.timeline_regions({
+    span(0, 1, 0),
+    span(2, 3, 0),   -- pause from 1 to 2 stays with speaker 1
+    span(4, 5, 1),   -- gap from 3 to 4 goes to speaker 1 too
+    span(6, 7, 0),
+  }, info(0, 10))
+
+  assert_regions(regions[0], { { 0, 4 }, { 6, 10 } })
+  assert_regions(regions[1], { { 4, 6 } })
+end
+
+function TestSpeakerSplitter:testSliversDontBreakTurns()
+  local regions, speakers = SpeakerSplitter.timeline_regions({
+    span(0, 3, 0),
+    span(3, 3.1, 1), -- too short: dropped
+    span(3.1, 6, 0),
+    span(6, 8, 1),
+  }, info(0, 10))
+
+  lu.assertEquals(speakers, { 0, 1 })
+  assert_regions(regions[0], { { 0, 6 } })
+  assert_regions(regions[1], { { 6, 10 } })
 end
 
 function TestSpeakerSplitter:testOverlappingSpeakersKeepBoth()
@@ -93,7 +120,7 @@ function TestSpeakerSplitter:testOverlappingSpeakersKeepBoth()
   }, info(0, 10))
 
   assert_regions(regions[0], { { 0, 3 } })
-  assert_regions(regions[1], { { 2, 4 } })
+  assert_regions(regions[1], { { 2, 10 } })
 end
 
 function TestSpeakerSplitter:testDropsTinyAndMalformedSpans()
@@ -106,7 +133,7 @@ function TestSpeakerSplitter:testDropsTinyAndMalformedSpans()
 
   lu.assertEquals(speakers, { 2 })
   lu.assertNil(regions[0])
-  assert_regions(regions[2], { { 4, 5 } })
+  assert_regions(regions[2], { { 4, 10 } })
 end
 
 function TestSpeakerSplitter:testSpeakerLabelCountsFromOne()
