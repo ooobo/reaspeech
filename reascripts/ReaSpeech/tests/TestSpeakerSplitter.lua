@@ -100,17 +100,17 @@ function TestSpeakerSplitter:testRunsOnUntilNextSpeaker()
   assert_regions(regions[1], { { 4, 6 } })
 end
 
-function TestSpeakerSplitter:testSliversDontBreakTurns()
+function TestSpeakerSplitter:testShortSpansKeepTheirOwnClip()
   local regions, speakers = SpeakerSplitter.timeline_regions({
     span(0, 3, 0),
-    span(3, 3.1, 1), -- too short: dropped
+    span(3, 3.1, 1),
     span(3.1, 6, 0),
     span(6, 8, 1),
   }, info(0, 10))
 
   lu.assertEquals(speakers, { 0, 1 })
-  assert_regions(regions[0], { { 0, 6 } })
-  assert_regions(regions[1], { { 6, 10 } })
+  assert_regions(regions[0], { { 0, 3 }, { 3.1, 6 } })
+  assert_regions(regions[1], { { 3, 3.1 }, { 6, 10 } })
 end
 
 function TestSpeakerSplitter:testOverlappingSpeakersKeepBoth()
@@ -123,9 +123,9 @@ function TestSpeakerSplitter:testOverlappingSpeakersKeepBoth()
   assert_regions(regions[1], { { 2, 10 } })
 end
 
-function TestSpeakerSplitter:testDropsTinyAndMalformedSpans()
+function TestSpeakerSplitter:testDropsEmptyAndMalformedSpans()
   local regions, speakers = SpeakerSplitter.timeline_regions({
-    span(1, 1.01, 0),
+    span(1, 1, 0),
     { start = 2, speaker = 1 },
     { start = 2, ['end'] = 3 },
     span(4, 5, 2),

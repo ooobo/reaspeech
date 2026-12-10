@@ -13,18 +13,15 @@
 ]]--
 
 SpeakerSplitter = {
-  -- Diarized spans shorter than this (source seconds) are treated as noise
-  -- and dropped before turns are worked out, so a stray blip can't cut
-  -- another speaker's turn short.
-  MIN_SPAN_LENGTH = 0.25,
-  -- Regions shorter than this (seconds) are dropped.
-  MIN_REGION_LENGTH = 0.05,
+  -- Regions shorter than this (seconds) are dropped, so clipping a span at
+  -- the item's edge can't leave a near-zero-length clip.
+  MIN_REGION_LENGTH = 0.01,
   -- Fade applied where a copy is cut mid-item, to avoid clicks.
   CUT_FADE_LENGTH = 0.01,
 }
 
--- Turn diarized spans into speaker turns: drop spans that are too short,
--- then let each span run on until a different speaker starts, so pauses
+-- Turn diarized spans into speaker turns: let each span run on until a
+-- different speaker starts, so pauses
 -- within and between turns stay with the speaker who was talking. The last
 -- span runs on to the end (it is clipped to the item later). Spans that
 -- already overlap the next speaker are left as they are.
@@ -33,8 +30,7 @@ function SpeakerSplitter.fill_gaps(spans)
   for _, span in ipairs(spans) do
     local speaker = tonumber(span.speaker)
     local start, stop = tonumber(span.start), tonumber(span['end'])
-    if speaker and start and stop
-        and stop - start >= SpeakerSplitter.MIN_SPAN_LENGTH then
+    if speaker and start and stop and stop > start then
       table.insert(kept, { start = start, ['end'] = stop, speaker = speaker })
     end
   end
