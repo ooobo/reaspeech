@@ -15,6 +15,7 @@ ReaSpeech uses a local Rust executable (parakeet-rs) for Parakeet TDT ASR transc
 - ✅ Completion marker file for reliable detection
 - ✅ Both v2 and v3 Parakeet models supported (dynamic vocab_size)
 - ✅ Int8 quantization support (smaller, faster models)
+- ✅ "Split Items by Speaker" button: runs `--diarize-only --json` on each selected item's source file and copies the item onto one new track per speaker (`main/SpeakerSplitter.lua`), leaving the original untouched. Needs parakeet-transcribe v0.4.0+
 
 ## Architecture
 
@@ -46,6 +47,7 @@ REAPER → ReaSpeechAPI:transcribe()
 - `reascripts/ReaSpeech/source/main/ReaSpeechAPI.lua` - API wrapper
 - `reascripts/ReaSpeech/source/main/ReaSpeechWorker.lua` - Job management
 - `reascripts/ReaSpeech/source/ui/ASRPlugin.lua` - UI callback handler
+- `reascripts/ReaSpeech/source/main/SpeakerSplitter.lua` - Maps diarized speaker spans to the timeline and creates per-speaker tracks
 
 **CI/CD**:
 - `.github/workflows/release.yml` - Bundles Lua, downloads binaries from `ooobo/parakeet-transcribe`, creates GitHub releases

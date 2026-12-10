@@ -10,6 +10,7 @@ ASRActions = PluginActions {
       self:selected_tracks_button(),
       self:selected_items_button(),
       self:all_items_button(),
+      self:split_speakers_button(),
       self:import_button(),
     }
   end
@@ -99,6 +100,31 @@ function ASRActions:all_items_button()
   })
 
   return self._all_items_button
+end
+
+function ASRActions:split_speakers_button()
+  local selected_item_count = reaper.CountSelectedMediaItems(ReaUtil.ACTIVE_PROJECT)
+
+  if self._split_item_count and selected_item_count == self._split_item_count then
+    return self._split_speakers_button
+  end
+
+  self._split_item_count = selected_item_count
+
+  self._split_speakers_button = Widgets.Button.new({
+    label = "Split Items\nby Speaker",
+    disabled = selected_item_count == 0,
+    on_click = function ()
+      local jobs = ASRActions.jobs_for_selected_items_active_take()
+      if #jobs == 0 then
+        reaper.MB("No media found to process.", "No media", 0)
+        return
+      end
+      self.plugin:split_speakers(jobs)
+    end,
+  })
+
+  return self._split_speakers_button
 end
 
 function ASRActions:import_button()
@@ -209,6 +235,21 @@ function ASRActions.jobs_for_selected_items()
   local jobs = {}
   for item in ReaIter.each_selected_media_item() do
     for take in ReaIter.each_take(item) do
+      local job = ASRActions.make_job(item, take)
+      if job then
+        table.insert(jobs, job)
+      end
+    end
+  end
+  return jobs
+end
+
+-- Only the active take is split, since that is the one you hear.
+function ASRActions.jobs_for_selected_items_active_take()
+  local jobs = {}
+  for item in ReaIter.each_selected_media_item() do
+    local take = reaper.GetActiveTake(item)
+    if take and not reaper.TakeIsMIDI(take) then
       local job = ASRActions.make_job(item, take)
       if job then
         table.insert(jobs, job)
