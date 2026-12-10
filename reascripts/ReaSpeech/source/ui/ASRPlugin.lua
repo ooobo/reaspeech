@@ -31,11 +31,22 @@ function ASRPlugin:asr(jobs)
     diarize = controls_data.diarize,
   }
 
-  -- consolidate jobs by path, retaining a collection of
-  -- { item: MediaItem, take: MediaItem_Take } objects
-  -- so that we can process a single file but reflect its
-  -- possibly multi-presence in the timeline
+  local consolidated_jobs = ASRPlugin.consolidate_jobs(jobs)
 
+  local request = {
+    options = options,
+    jobs = consolidated_jobs,
+    callback = self:handle_response(#consolidated_jobs)
+  }
+
+  self.app:submit_request(request)
+end
+
+-- consolidate jobs by path, retaining a collection of
+-- { item: MediaItem, take: MediaItem_Take } objects
+-- so that we can process a single file but reflect its
+-- possibly multi-presence in the timeline
+function ASRPlugin.consolidate_jobs(jobs)
   local consolidated_jobs = {}
   local seen_path_index = {}
   for _, job in ipairs(jobs) do
@@ -52,13 +63,38 @@ function ASRPlugin:asr(jobs)
     table.insert(project_entries, { item = job.item, take = job.take })
   end
 
+  return consolidated_jobs
+end
+
+-- Diarize the source files of `jobs` and split each item into one new
+-- track per speaker. The original items and tracks are left untouched.
+function ASRPlugin:split_speakers(jobs)
+  local consolidated_jobs = ASRPlugin.consolidate_jobs(jobs)
+
   local request = {
-    options = options,
+    options = { diarize_only = true },
     jobs = consolidated_jobs,
-    callback = self:handle_response(#consolidated_jobs)
+    callback = self:handle_speaker_response(),
   }
 
   self.app:submit_request(request)
+end
+
+function ASRPlugin:handle_speaker_response()
+  return function(response)
+    local job = response._job
+    local spans = response[1] and response[1].segments or {}
+
+    if #spans == 0 then
+      self:log("WARNING: No speakers found in " .. job.path)
+      reaper.MB("No speech was found in:\n" .. job.path,
+        "Split by Speaker", 0)
+      return
+    end
+
+    local track_count = SpeakerSplitter.split(job.project_entries, spans)
+    self:log(("Split %s into %d speaker track(s)"):format(job.path, track_count))
+  end
 end
 
 function ASRPlugin:handle_response(job_count)
