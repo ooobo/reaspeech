@@ -108,21 +108,28 @@ function ReaSpeechAPI:transcribe(audio_file, options)
   table.insert(command_parts, self:quote_path(self.executable_path))
   table.insert(command_parts, self:quote_path(audio_file))
 
-  -- Only add --model if it's not the default
-  if model and model ~= "nemo-parakeet-tdt-0.6b-v2" then
-    table.insert(command_parts, "--model")
-    table.insert(command_parts, model)
-  end
+  if options.diarize_only then
+    -- Speaker diarization alone: outputs {start, end, speaker} JSON lines.
+    -- The ASR model is never loaded, so --model and --tokens don't apply.
+    table.insert(command_parts, "--diarize-only")
+    table.insert(command_parts, "--json")
+  else
+    -- Only add --model if it's not the default
+    if model and model ~= "nemo-parakeet-tdt-0.6b-v2" then
+      table.insert(command_parts, "--model")
+      table.insert(command_parts, model)
+    end
 
-  -- Add JSON output flag
-  table.insert(command_parts, "--json")
+    -- Add JSON output flag
+    table.insert(command_parts, "--json")
 
-  -- Add token-level output
-  table.insert(command_parts, "--tokens")
+    -- Add token-level output
+    table.insert(command_parts, "--tokens")
 
-  -- Add diarization if enabled
-  if options.diarize then
-    table.insert(command_parts, "--diarize")
+    -- Add diarization if enabled
+    if options.diarize then
+      table.insert(command_parts, "--diarize")
+    end
   end
 
   -- Add completion marker argument
@@ -133,6 +140,14 @@ function ReaSpeechAPI:transcribe(audio_file, options)
 
   -- Add shell redirection (via_tempfile handles shell execution)
   local cmd_with_redirect = command .. ' > "' .. stdout_file .. '" 2> "' .. stderr_file .. '"'
+
+  -- The executable writes the marker itself, even on error. But if it exits
+  -- before parsing its arguments (e.g. an older build that doesn't know a
+  -- flag), nothing would ever write it and the job would wait forever, so the
+  -- shell writes it too once the process has exited.
+  local marker_fallback = 'echo done> "' .. marker_file .. '"'
+  -- (The script file is written in text mode, so \n becomes \r\n on Windows.)
+  cmd_with_redirect = cmd_with_redirect .. '\n' .. marker_fallback .. '\n'
 
   self:log("Executing: " .. command)
 
@@ -211,6 +226,13 @@ function ReaSpeechAPI:transcribe(audio_file, options)
           f:close()
           if content:match("ERROR:") then
             self.error_msg = content:match("ERROR: ([^\n]+)")
+            self.logger:log("ERROR: " .. self.error_msg)
+          elseif content:match("unexpected argument") then
+            -- Argument parsing failed before the executable could report
+            -- an error of its own: it is older than the flags we passed.
+            self.error_msg = "parakeet-transcribe is too old for this feature, "
+              .. "please update ReaSpeech: "
+              .. (content:match("error: ([^\n]+)") or "unexpected argument")
             self.logger:log("ERROR: " .. self.error_msg)
           end
         end
