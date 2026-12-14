@@ -10,8 +10,8 @@ ASRActions = PluginActions {
       self:selected_tracks_button(),
       self:selected_items_button(),
       self:all_items_button(),
-      self:split_speakers_button(),
       self:import_button(),
+      self:split_speakers_button(),
     }
   end
 }

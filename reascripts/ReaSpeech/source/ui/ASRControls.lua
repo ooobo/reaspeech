@@ -106,6 +106,18 @@ function ASRControls:render()
       "of a line, or looking for some part of the interview you remembered but didn't have a timecode.\n\n" ..
       "- While this transcription model is basically the state of the art, it's definitely not perfect " ..
       "and it will have errors.")
+
+    ImGui.Spacing(Ctx())
+    ImGui.Spacing(Ctx())
+
+    Fonts.wrap(Ctx(), Fonts.bold, function()
+      ImGui.Text(Ctx(), "Split Items by Speaker")
+    end, Trap)
+
+    ImGui.TextWrapped(Ctx(),
+      "Select the items you want to split by speaker on to separate tracks. It uses an offline " ..
+      "diarization model that takes about 30s to 1min for 1 hour of audio. When speakers overlap, " ..
+      "the audio will be on both tracks, so you will need to adjust otherwise you'll get double volume.")
   end)
   ImGui.PopTextWrapPos(Ctx())
 end
